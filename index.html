@@ -1,0 +1,765 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>phi</title>
+    <script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://unpkg.com/tone@14.7.77/build/Tone.js"></script>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background-color: #E8E0D5; /* Warm beige background */
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+        }
+        
+        .canvas-container {
+            position: relative;
+            cursor: pointer;
+        }
+        
+        canvas {
+            border-radius: 8px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
+            background-color: #D4C4B0; /* Earthy canvas background */
+        }
+        
+        .phi-symbol {
+            position: absolute;
+            top: calc(50% - 24px); /* Moved up by 0.25 inch (24px) */
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: #4B3621; /* Dark umber color */
+            font-size: 5rem; /* Reduced size */
+            font-weight: 300;
+            opacity: 0.8;
+            transition: opacity 0.5s ease;
+            pointer-events: none;
+            text-shadow: 0 2px 10px rgba(75, 54, 33, 0.5); /* Darker shadow matching umber */
+        }
+        
+        .phi-symbol.hidden {
+            opacity: 0;
+        }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+    
+    <script type="text/babel">
+        const { useState, useRef, useEffect } = React;
+        
+        const Phi = () => {
+            const canvasRef = useRef(null);
+            const animationFrameRef = useRef(null);
+            const [audioStarted, setAudioStarted] = useState(false);
+            const [showHint, setShowHint] = useState(true);
+            
+            // Audio nodes
+            const synthRef = useRef(null);
+            const kickRef = useRef(null);
+            const snareRef = useRef(null);
+            const hihatRef = useRef(null);
+            const openHatRef = useRef(null);
+            const bassRef = useRef(null);
+            const padRef = useRef(null);
+            const stabRef = useRef(null);
+            const leadRef = useRef(null);
+            const filterRef = useRef(null);
+            const delayRef = useRef(null);
+            const reverbRef = useRef(null);
+            const compressorRef = useRef(null);
+            const limiterRef = useRef(null);
+            
+            // Transport and parts
+            const kickPartRef = useRef(null);
+            const snarePartRef = useRef(null);
+            const hihatPartRef = useRef(null);
+            const openHatPartRef = useRef(null);
+            const bassPartRef = useRef(null);
+            const padPartRef = useRef(null);
+            const stabPartRef = useRef(null);
+            const leadPartRef = useRef(null);
+            
+            // Initialize audio
+            const initAudio = async () => {
+                await Tone.start();
+                Tone.Transport.bpm.value = 128;
+                
+                // Create effects
+                filterRef.current = new Tone.Filter(1200, "lowpass").toDestination();
+                delayRef.current = new Tone.FeedbackDelay(0.25, 0.4).connect(filterRef.current);
+                reverbRef.current = new Tone.Reverb(1.5).connect(filterRef.current);
+                compressorRef.current = new Tone.Compressor(-30, 3).connect(filterRef.current);
+                limiterRef.current = new Tone.Limiter(-10).connect(compressorRef.current);
+                
+                // Create synths
+                kickRef.current = new Tone.MembraneSynth({
+                    pitchDecay: 0.05,
+                    octaves: 10,
+                    oscillator: { type: "sine" },
+                    envelope: { attack: 0.001, decay: 0.4, sustain: 0 }
+                }).connect(limiterRef.current);
+                
+                snareRef.current = new Tone.NoiseSynth({
+                    noise: { type: "white" },
+                    envelope: { attack: 0.005, decay: 0.2, sustain: 0 }
+                }).connect(limiterRef.current);
+                
+                hihatRef.current = new Tone.MetalSynth({
+                    frequency: 800,
+                    envelope: { attack: 0.001, decay: 0.1, sustain: 0 },
+                    harmonicity: 5.1,
+                    modulationIndex: 32,
+                    resonance: 4000,
+                    octaves: 1.5
+                }).connect(limiterRef.current);
+                
+                openHatRef.current = new Tone.MetalSynth({
+                    frequency: 600,
+                    envelope: { attack: 0.01, decay: 0.3, sustain: 0 },
+                    harmonicity: 5.1,
+                    modulationIndex: 32,
+                    resonance: 4000,
+                    octaves: 1.5
+                }).connect(limiterRef.current);
+                
+                bassRef.current = new Tone.MonoSynth({
+                    oscillator: { type: "sawtooth" },
+                    filter: { Q: 2, frequency: 300, type: "lowpass" },
+                    envelope: { attack: 0.01, decay: 0.2, sustain: 0.4, release: 0.2 },
+                    filterEnvelope: { attack: 0.01, decay: 0.1, sustain: 0.4, release: 0.2, baseFrequency: 300, octaves: 2 }
+                }).connect(limiterRef.current);
+                
+                padRef.current = new Tone.PolySynth(Tone.Synth, {
+                    oscillator: { type: "sawtooth" },
+                    envelope: { attack: 0.1, decay: 0.5, sustain: 0.8, release: 1.5 }
+                }).connect(reverbRef.current);
+                
+                stabRef.current = new Tone.Synth({
+                    oscillator: { type: "square" },
+                    envelope: { attack: 0.01, decay: 0.1, sustain: 0, release: 0.1 }
+                }).connect(delayRef.current);
+                
+                leadRef.current = new Tone.Synth({
+                    oscillator: { type: "triangle" },
+                    envelope: { attack: 0.01, decay: 0.2, sustain: 0, release: 0.2 }
+                }).connect(delayRef.current);
+                
+                // Schedule parts
+                scheduleKick();
+                scheduleSnare();
+                scheduleHihat();
+                scheduleOpenHat();
+                scheduleBass();
+                schedulePad();
+                scheduleStab();
+                scheduleLead();
+                
+                // Start transport
+                Tone.Transport.start();
+                setAudioStarted(true);
+                setShowHint(false);
+            };
+            
+            // Schedule kick drum (on every downbeat)
+            const scheduleKick = () => {
+                kickPartRef.current = new Tone.Part((time) => {
+                    kickRef.current.triggerAttackRelease("C1", "8n", time);
+                }, ["0:0", "1:0", "2:0", "3:0"]).start(0);
+                kickPartRef.current.loop = true;
+                kickPartRef.current.loopEnd = "4:0";
+            };
+            
+            // Schedule snare (on beats 2 and 4)
+            const scheduleSnare = () => {
+                snarePartRef.current = new Tone.Part((time) => {
+                    snareRef.current.triggerAttackRelease(time);
+                }, ["0:2", "1:2", "2:2", "3:2"]).start(0);
+                snarePartRef.current.loop = true;
+                snarePartRef.current.loopEnd = "4:0";
+            };
+            
+            // Schedule closed hi-hats (16th notes)
+            const scheduleHihat = () => {
+                hihatPartRef.current = new Tone.Part((time) => {
+                    hihatRef.current.triggerAttackRelease("16n", time);
+                }, ["0:0", "0:0:2", "0:1", "0:1:2", "0:2", "0:2:2", "0:3", "0:3:2",
+                    "1:0", "1:0:2", "1:1", "1:1:2", "1:2", "1:2:2", "1:3", "1:3:2",
+                    "2:0", "2:0:2", "2:1", "2:1:2", "2:2", "2:2:2", "2:3", "2:3:2",
+                    "3:0", "3:0:2", "3:1", "3:1:2", "3:2", "3:2:2", "3:3", "3:3:2"]).start(0);
+                hihatPartRef.current.loop = true;
+                hihatPartRef.current.loopEnd = "4:0";
+            };
+            
+            // Schedule open hi-hats (on the & of 2 and 4, alternating)
+            const scheduleOpenHat = () => {
+                openHatPartRef.current = new Tone.Part((time) => {
+                    openHatRef.current.triggerAttackRelease("8n", time);
+                }, ["0:2:2", "1:3:2", "2:2:2", "3:3:2"]).start(0);
+                openHatPartRef.current.loop = true;
+                openHatPartRef.current.loopEnd = "4:0";
+            };
+            
+            // Schedule bassline patterns
+            const scheduleBass = () => {
+                bassPartRef.current = new Tone.Part((time, value) => {
+                    bassRef.current.triggerAttackRelease(value.note, value.dur, time);
+                }, [
+                    // Section A (bars 1-16): Pattern A
+                    { time: "0:0", note: "D1", dur: "8n" },
+                    { time: "0:0:2", note: "D1", dur: "8n" },
+                    { time: "0:1", note: "D1", dur: "8n" },
+                    { time: "0:2", note: "D1", dur: "8n" },
+                    { time: "0:2:2", note: "D1", dur: "8n" },
+                    
+                    // Section B (bars 17-32): Pattern B with G pickup
+                    { time: "16:0", note: "D1", dur: "8n" },
+                    { time: "16:0:2", note: "D1", dur: "8n" },
+                    { time: "16:1", note: "D1", dur: "8n" },
+                    { time: "16:2", note: "D1", dur: "8n" },
+                    { time: "16:2:2", note: "D1", dur: "8n" },
+                    { time: "16:3:2", note: "G1", dur: "16n" },
+                    
+                    // Section C (bars 33-48): Pattern C with octave play
+                    { time: "32:0", note: "D1", dur: "8n" },
+                    { time: "32:1:2", note: "D1", dur: "8n" },
+                    { time: "32:2:2", note: "D2", dur: "8n" },
+                    { time: "33:0", note: "D1", dur: "8n" },
+                    { time: "33:1:2", note: "D1", dur: "16n" },
+                    { time: "33:2:2", note: "D2", dur: "8n" },
+                    { time: "33:3:2", note: "D1", dur: "16n" },
+                    
+                    // Section D (bars 49-64): Pattern D with turnaround tension
+                    { time: "48:0", note: "D1", dur: "8n" },
+                    { time: "48:1:2", note: "D1", dur: "8n" },
+                    { time: "48:2:2", note: "D2", dur: "8n" },
+                    { time: "49:0", note: "D1", dur: "8n" },
+                    { time: "49:1:2", note: "D1", dur: "16n" },
+                    { time: "49:2:2", note: "D2", dur: "8n" },
+                    { time: "49:3:2", note: "A1", dur: "16n" },
+                    
+                    // Reset to Pattern A for the drop
+                    { time: "56:0", note: "D1", dur: "8n" },
+                    { time: "56:0:2", note: "D1", dur: "8n" },
+                    { time: "56:1", note: "D1", dur: "8n" },
+                    { time: "56:2", note: "D1", dur: "8n" },
+                    { time: "56:2:2", note: "D1", dur: "8n" }
+                ]).start(0);
+                
+                bassPartRef.current.loop = true;
+                bassPartRef.current.loopEnd = "64:0";
+            };
+            
+            // Schedule pad chords
+            const schedulePad = () => {
+                padPartRef.current = new Tone.Part((time, value) => {
+                    padRef.current.triggerAttackRelease(value.notes, "1m", time);
+                }, [
+                    // Section A: Dm9 drone
+                    { time: "0:0", notes: ["D3", "F3", "A3", "C4", "E4"] },
+                    
+                    // Section B: G13sus alternate
+                    { time: "16:0", notes: ["G3", "C4", "D4", "E4", "A4"] },
+                    { time: "20:0", notes: ["D3", "F3", "A3", "C4", "E4"] },
+                    
+                    // Section C: Ebmaj7(#11, add9) plane hint
+                    { time: "32:0", notes: ["D3", "F3", "A3", "C4", "E4"] },
+                    { time: "36:0", notes: ["Eb3", "G3", "Bb3", "D4", "F4", "A4"] },
+                    
+                    // Section D: A7(13, b9, sus) tension
+                    { time: "48:0", notes: ["D3", "F3", "A3", "C4", "E4"] },
+                    { time: "56:0", notes: ["A3", "B3", "D4", "E4", "G4"] },
+                    { time: "58:0", notes: ["D3", "F3", "A3", "C4", "E4"] }
+                ]).start(0);
+                
+                padPartRef.current.loop = true;
+                padPartRef.current.loopEnd = "64:0";
+            };
+            
+            // Schedule stab chords
+            const scheduleStab = () => {
+                stabPartRef.current = new Tone.Part((time, value) => {
+                    stabRef.current.triggerAttackRelease(value.notes, "16n", time);
+                }, [
+                    // Section A: Dm9 stabs
+                    { time: "0:0:2", notes: ["A4", "C5", "E5"] },
+                    { time: "0:1:2", notes: ["A4", "C5", "E5"] },
+                    { time: "0:2:2", notes: ["A4", "C5", "E5"] },
+                    { time: "0:3:2", notes: ["A4", "C5", "E5"] },
+                    
+                    // Section B: Alternate with Gsus
+                    { time: "16:0:2", notes: ["A4", "C5", "D5"] },
+                    { time: "16:1:2", notes: ["A4", "C5", "E5"] },
+                    { time: "16:2:2", notes: ["A4", "C5", "D5"] },
+                    { time: "16:3:2", notes: ["A4", "C5", "E5"] },
+                    
+                    // Section C: Sprinkle Ebmaj color
+                    { time: "32:0:2", notes: ["A4", "C5", "E5"] },
+                    { time: "32:1:2", notes: ["A4", "C5", "E5"] },
+                    { time: "32:2:2", notes: ["A4", "C5", "E5"] },
+                    { time: "32:3:2", notes: ["A4", "C5", "E5"] },
+                    { time: "36:0:2", notes: ["Eb5", "G5", "Bb5"] },
+                    
+                    // Section D: A sus stabs
+                    { time: "48:0:2", notes: ["A4", "C5", "E5"] },
+                    { time: "48:1:2", notes: ["A4", "C5", "E5"] },
+                    { time: "48:2:2", notes: ["A4", "C5", "E5"] },
+                    { time: "48:3:2", notes: ["A4", "C5", "E5"] },
+                    { time: "56:0:2", notes: ["A4", "B4", "D5"] },
+                    { time: "56:1:2", notes: ["A4", "B4", "D5"] },
+                    { time: "56:2:2", notes: ["A4", "B4", "D5"] },
+                    { time: "56:3:2", notes: ["A4", "B4", "D5"] }
+                ]).start(0);
+                
+                stabPartRef.current.loop = true;
+                stabPartRef.current.loopEnd = "64:0";
+            };
+            
+            // Schedule lead motif
+            const scheduleLead = () => {
+                leadPartRef.current = new Tone.Part((time, value) => {
+                    leadRef.current.triggerAttackRelease(value.note, value.dur, time);
+                }, [
+                    // Section A: Sparse
+                    { time: "7:0:2", note: "A4", dur: "16n" },
+                    { time: "7:1:2", note: "F4", dur: "16n" },
+                    { time: "7:2:2", note: "E4", dur: "16n" },
+                    { time: "7:3:2", note: "A4", dur: "16n" },
+                    
+                    // Section B: Every 2 bars
+                    { time: "16:0:2", note: "A4", dur: "16n" },
+                    { time: "16:1:2", note: "F4", dur: "16n" },
+                    { time: "16:2:2", note: "E4", dur: "16n" },
+                    { time: "16:3:2", note: "A4", dur: "16n" },
+                    { time: "17:0:2", note: "D5", dur: "16n" },
+                    { time: "17:1:2", note: "C5", dur: "16n" },
+                    { time: "17:2:2", note: "A4", dur: "16n" },
+                    { time: "17:3:1", note: "D5", dur: "16n" },
+                    
+                    // Section C: Add response phrase
+                    { time: "32:0:2", note: "A4", dur: "16n" },
+                    { time: "32:1:2", note: "F4", dur: "16n" },
+                    { time: "32:2:2", note: "E4", dur: "16n" },
+                    { time: "32:3:2", note: "A4", dur: "16n" },
+                    { time: "33:0:2", note: "D5", dur: "16n" },
+                    { time: "33:1:2", note: "C5", dur: "16n" },
+                    { time: "33:2:2", note: "A4", dur: "16n" },
+                    { time: "33:3:1", note: "D5", dur: "16n" },
+                    { time: "39:0:2", note: "A5", dur: "16n" },
+                    { time: "39:1:2", note: "F5", dur: "16n" },
+                    { time: "39:2:2", note: "E5", dur: "16n" },
+                    { time: "39:3:2", note: "A5", dur: "16n" },
+                    
+                    // Section D: Call-and-response
+                    { time: "48:0:2", note: "A4", dur: "16n" },
+                    { time: "48:1:2", note: "F4", dur: "16n" },
+                    { time: "48:2:2", note: "E4", dur: "16n" },
+                    { time: "48:3:2", note: "A4", dur: "16n" },
+                    { time: "49:0:2", note: "D5", dur: "16n" },
+                    { time: "49:1:2", note: "C5", dur: "16n" },
+                    { time: "49:2:2", note: "A4", dur: "16n" },
+                    { time: "49:3:2", note: "D5", dur: "16n" },
+                    { time: "50:0:2", note: "A5", dur: "16n" },
+                    { time: "50:1:2", note: "F5", dur: "16n" },
+                    { time: "50:2:2", note: "E5", dur: "16n" },
+                    { time: "50:3:2", note: "A5", dur: "16n" },
+                    { time: "51:0:2", note: "D6", dur: "16n" },
+                    { time: "51:1:2", note: "C6", dur: "16n" },
+                    { time: "51:2:2", note: "A5", dur: "16n" },
+                    { time: "51:3:2", note: "D6", dur: "16n" }
+                ]).start(0);
+                
+                leadPartRef.current.loop = true;
+                leadPartRef.current.loopEnd = "64:0";
+            };
+            
+            // Handle canvas click to start audio
+            const handleCanvasClick = () => {
+                if (!audioStarted) {
+                    initAudio();
+                }
+            };
+            
+            useEffect(() => {
+                const canvas = canvasRef.current;
+                if (!canvas) return;
+                
+                const ctx = canvas.getContext('2d');
+                const width = canvas.width;
+                const height = canvas.height;
+                
+                // Performance optimization: reduce detail
+                const numLines = 80;
+                const lineSegments = 120;
+                const lineAlpha = 0.5;
+                const lineWidth = 0.6;
+                const rotateSpeed = 0.00025;
+                
+                // Reduced initial delay - start with spiral already partially visible
+                let time = 300;
+                let lastFrameTime = 0;
+                const targetFPS = 30;
+                const frameInterval = 1000 / targetFPS;
+                
+                // Golden ratio and angle for Fibonacci spirals
+                const goldenRatio = 1.618033988749895;
+                const goldenAngle = Math.PI * (3 - Math.sqrt(5));
+                
+                // Pre-calculate Fibonacci numbers for performance
+                const fibCache = [0, 1];
+                const maxFib = 25;
+                for (let i = 2; i <= maxFib; i++) {
+                    fibCache[i] = fibCache[i-1] + fibCache[i-2];
+                }
+                
+                // Optimized Fibonacci lookup
+                const fibonacci = (n) => {
+                    return fibCache[n % maxFib] || fibCache[maxFib];
+                };
+                
+                // Form definitions - optimized for performance and faster spiral development
+                const forms = [
+                    // Form 1: Sunflower spiral pattern - modified for faster spiral development
+                    (u, v, t) => {
+                        const n = Math.floor(u * 400);
+                        const angle = n * goldenAngle;
+                        // Increased radius multiplier for faster spiral development
+                        const radius = 5 * Math.sqrt(n); // Increased from 3 to 5
+                        
+                        // Simplified z modulation
+                        const zModulation = Math.sin(v * Math.PI * 3) * 10;
+                        
+                        let x = radius * Math.cos(angle);
+                        let y = radius * Math.sin(angle);
+                        let z = (v - 0.5) * 80 + zModulation;
+                        
+                        // Simplified variation
+                        const variation = Math.sin(u * Math.PI * 8 + t * 0.001) * 2;
+                        x += variation;
+                        y += variation;
+                        
+                        return { x, y, z };
+                    },
+                    
+                    // Form 2: Pinecone spiral pattern - modified for faster spiral development
+                    (u, v, t) => {
+                        const n = Math.floor(u * 250);
+                        const angle1 = n * goldenAngle;
+                        const angle2 = -n * goldenAngle;
+                        
+                        // Use cached Fibonacci numbers
+                        const fib1 = fibonacci(n % 20);
+                        const fib2 = fibonacci((n + 1) % 20);
+                        
+                        // Increased radius multipliers for faster spiral development
+                        const radius1 = 4 * Math.sqrt(n); // Increased from 2.5 to 4
+                        const radius2 = 4 * Math.sqrt(n); // Increased from 2.5 to 4
+                        
+                        const blend = Math.sin(v * Math.PI);
+                        const radius = radius1 * (1 - blend) + radius2 * blend;
+                        const angle = angle1 * (1 - blend) + angle2 * blend;
+                        
+                        const coneFactor = 1 - v * 0.7;
+                        
+                        let x = radius * Math.cos(angle) * coneFactor;
+                        let y = radius * Math.sin(angle) * coneFactor;
+                        let z = (v - 0.5) * 100;
+                        
+                        // Simplified texture
+                        const texture = Math.sin(u * Math.PI * 12 + v * Math.PI * 8) * 1.5;
+                        x += texture;
+                        y += texture;
+                        
+                        return { x, y, z };
+                    },
+                    
+                    // Form 3: Nautilus shell spiral - modified for faster spiral development
+                    (u, v, t) => {
+                        const n = u * 7;
+                        const angle = n * Math.PI * 2;
+                        
+                        // Pre-calculate constants
+                        const a = 7; // Increased from 5 for faster spiral development
+                        const b = Math.log(goldenRatio) / (Math.PI / 2);
+                        const radius = a * Math.exp(b * angle);
+                        
+                        const shellThickness = 15 * (1 - v);
+                        const shellCurve = Math.sin(v * Math.PI) * 20;
+                        
+                        let x = radius * Math.cos(angle) + shellCurve * Math.cos(angle + Math.PI/2);
+                        let y = radius * Math.sin(angle) + shellCurve * Math.sin(angle + Math.PI/2);
+                        let z = (v - 0.5) * 60 + shellThickness;
+                        
+                        // Simplified variation
+                        const variation = Math.sin(u * Math.PI * 4 + t * 0.0005) * 3;
+                        x += variation;
+                        y += variation;
+                        
+                        return { x, y, z };
+                    },
+                    
+                    // Form 4: Transformation form - modified for faster spiral development
+                    (u, v, t) => {
+                        const n = Math.floor(u * 350);
+                        const angle = n * goldenAngle;
+                        
+                        // Pre-calculate parts of the formula with increased multipliers
+                        const logRadius = 6 * Math.log(1 + n * 0.1); // Increased from 4 to 6
+                        const sqrtRadius = 4 * Math.sqrt(n); // Increased from 2.5 to 4
+                        const radius = (logRadius + sqrtRadius) / 2;
+                        
+                        const shellFactor = Math.sin(v * Math.PI) * 15;
+                        const coneFactor = 1 - v * 0.5;
+                        const zModulation = Math.sin(v * Math.PI * 2) * 15;
+                        
+                        let x = radius * Math.cos(angle) * coneFactor + shellFactor * Math.cos(angle + Math.PI/3);
+                        let y = radius * Math.sin(angle) * coneFactor + shellFactor * Math.sin(angle + Math.PI/3);
+                        let z = (v - 0.5) * 70 + zModulation;
+                        
+                        // Simplified variations
+                        const variation1 = Math.sin(u * Math.PI * 6 + t * 0.0008) * 2.5;
+                        const variation2 = Math.cos(v * Math.PI * 4 + t * 0.0006) * 2;
+                        x += variation1;
+                        y += variation2;
+                        
+                        return { x, y, z };
+                    }
+                ];
+                
+                // Interpolate between forms
+                const interpolateForms = (formA, formB, u, v, t, blend) => {
+                    const pointA = formA(u, v, t);
+                    const pointB = formB(u, v, t);
+                    
+                    // Pre-calculate (1 - blend) to avoid recalculating
+                    const invBlend = 1 - blend;
+                    
+                    return {
+                        x: pointA.x * invBlend + pointB.x * blend,
+                        y: pointA.y * invBlend + pointB.y * blend,
+                        z: pointA.z * invBlend + pointB.z * blend
+                    };
+                };
+                
+                // Get the current form
+                const getCurrentForm = (u, v, t) => {
+                    const totalForms = forms.length;
+                    const cycleTime = 600;
+                    const position = (t % (cycleTime * totalForms)) / cycleTime;
+                    const formIndex = Math.floor(position);
+                    const nextFormIndex = (formIndex + 1) % totalForms;
+                    
+                    let rawBlend = position - formIndex;
+                    
+                    const pauseTime = 0;
+                    const transitionTime = 1 - (pauseTime * 2);
+                    
+                    let blend;
+                    if (rawBlend < pauseTime) {
+                        blend = 0;
+                    } else if (rawBlend > (1 - pauseTime)) {
+                        blend = 1;
+                    } else {
+                        const normalizedTime = (rawBlend - pauseTime) / transitionTime;
+                        blend = normalizedTime < 0.5
+                            ? 4 * normalizedTime * normalizedTime * normalizedTime
+                            : 1 - Math.pow(-2 * normalizedTime + 2, 3) / 2;
+                    }
+                    
+                    return interpolateForms(
+                        forms[formIndex], 
+                        forms[nextFormIndex], 
+                        u, v, t, blend
+                    );
+                };
+                
+                // Animation loop with frame rate limiting
+                const animate = (timestamp) => {
+                    // Frame rate limiting
+                    if (timestamp - lastFrameTime < frameInterval) {
+                        animationFrameRef.current = requestAnimationFrame(animate);
+                        return;
+                    }
+                    lastFrameTime = timestamp;
+                    
+                    ctx.clearRect(0, 0, width, height);
+                    ctx.fillStyle = '#D4C4B0'; // Earthy canvas background
+                    ctx.fillRect(0, 0, width, height);
+                    
+                    // Calculate rotation based on time
+                    const rotateX = Math.sin(time * rotateSpeed) * 0.5;
+                    const rotateY = Math.cos(time * rotateSpeed * 0.7) * 0.3;
+                    const rotateZ = time * rotateSpeed * 0.1;
+                    
+                    // Pre-calculate trigonometric values for rotation
+                    const cosZ = Math.cos(rotateZ);
+                    const sinZ = Math.sin(rotateZ);
+                    
+                    // Draw horizontal contour lines with visibility optimization
+                    for (let i = 0; i < numLines; i++) {
+                        const v = i / (numLines - 1);
+                        
+                        ctx.beginPath();
+                        ctx.strokeStyle = `rgba(139, 111, 71, ${lineAlpha})`; // Earthy brown lines
+                        ctx.lineWidth = lineWidth;
+                        
+                        let lastPointVisible = false;
+                        let hasVisiblePoints = false;
+                        
+                        for (let j = 0; j <= lineSegments; j++) {
+                            const u = j / lineSegments;
+                            
+                            // Get the current form
+                            const point = getCurrentForm(u, v, time);
+                            
+                            // Apply rotation using pre-calculated values
+                            const rotatedX = point.x * cosZ - point.y * sinZ;
+                            const rotatedY = point.x * sinZ + point.y * cosZ;
+                            const rotatedZ = point.z;
+                            
+                            // Project to screen
+                            const scale = 1.5 + rotatedZ * 0.001;
+                            const projX = width / 2 + rotatedX * scale;
+                            const projY = height / 2 + rotatedY * scale;
+                            
+                            // Check if point should be visible
+                            const pointVisible = rotatedZ > -50;
+                            
+                            if (pointVisible) {
+                                hasVisiblePoints = true;
+                                if (!lastPointVisible) {
+                                    ctx.moveTo(projX, projY);
+                                } else {
+                                    ctx.lineTo(projX, projY);
+                                }
+                            }
+                            
+                            lastPointVisible = pointVisible;
+                        }
+                        
+                        // Only stroke if there are visible points
+                        if (hasVisiblePoints) {
+                            ctx.stroke();
+                        }
+                    }
+                    
+                    // Draw vertical contour lines with visibility optimization
+                    const verticalLineCount = Math.floor(numLines * 0.25);
+                    for (let i = 0; i < verticalLineCount; i++) {
+                        const u = i / (verticalLineCount - 1);
+                        
+                        ctx.beginPath();
+                        ctx.strokeStyle = `rgba(139, 111, 71, ${lineAlpha * 0.7})`; // Earthy brown lines
+                        ctx.lineWidth = lineWidth * 0.7;
+                        
+                        let lastPointVisible = false;
+                        let hasVisiblePoints = false;
+                        
+                        for (let j = 0; j <= lineSegments * 0.4; j++) {
+                            const v = j / (lineSegments * 0.4);
+                            
+                            // Get the current form
+                            const point = getCurrentForm(u, v, time);
+                            
+                            // Apply rotation using pre-calculated values
+                            const rotatedX = point.x * cosZ - point.y * sinZ;
+                            const rotatedY = point.x * sinZ + point.y * cosZ;
+                            const rotatedZ = point.z;
+                            
+                            // Project to screen
+                            const scale = 1.5 + rotatedZ * 0.001;
+                            const projX = width / 2 + rotatedX * scale;
+                            const projY = height / 2 + rotatedY * scale;
+                            
+                            // Check if point should be visible
+                            const pointVisible = rotatedZ > -50;
+                            
+                            if (pointVisible) {
+                                hasVisiblePoints = true;
+                                if (!lastPointVisible) {
+                                    ctx.moveTo(projX, projY);
+                                } else {
+                                    ctx.lineTo(projX, projY);
+                                }
+                            }
+                            
+                            lastPointVisible = pointVisible;
+                        }
+                        
+                        // Only stroke if there are visible points
+                        if (hasVisiblePoints) {
+                            ctx.stroke();
+                        }
+                    }
+                    
+                    time += 0.5;
+                    animationFrameRef.current = requestAnimationFrame(animate);
+                };
+                
+                // Start the animation with timestamp for frame rate limiting
+                animationFrameRef.current = requestAnimationFrame(animate);
+                
+                // Cleanup
+                return () => {
+                    if (animationFrameRef.current) {
+                        cancelAnimationFrame(animationFrameRef.current);
+                        animationFrameRef.current = null;
+                    }
+                    if (canvas && ctx) {
+                        ctx.clearRect(0, 0, width, height);
+                    }
+                    
+                    // Clean up audio
+                    if (audioStarted) {
+                        Tone.Transport.stop();
+                        Tone.Transport.cancel();
+                        
+                        // Dispose all synths and effects
+                        if (kickRef.current) kickRef.current.dispose();
+                        if (snareRef.current) snareRef.current.dispose();
+                        if (hihatRef.current) hihatRef.current.dispose();
+                        if (openHatRef.current) openHatRef.current.dispose();
+                        if (bassRef.current) bassRef.current.dispose();
+                        if (padRef.current) padRef.current.dispose();
+                        if (stabRef.current) stabRef.current.dispose();
+                        if (leadRef.current) leadRef.current.dispose();
+                        if (filterRef.current) filterRef.current.dispose();
+                        if (delayRef.current) delayRef.current.dispose();
+                        if (reverbRef.current) reverbRef.current.dispose();
+                        if (compressorRef.current) compressorRef.current.dispose();
+                        if (limiterRef.current) limiterRef.current.dispose();
+                        
+                        // Dispose all parts
+                        if (kickPartRef.current) kickPartRef.current.dispose();
+                        if (snarePartRef.current) snarePartRef.current.dispose();
+                        if (hihatPartRef.current) hihatPartRef.current.dispose();
+                        if (openHatPartRef.current) openHatPartRef.current.dispose();
+                        if (bassPartRef.current) bassPartRef.current.dispose();
+                        if (padPartRef.current) padPartRef.current.dispose();
+                        if (stabPartRef.current) stabPartRef.current.dispose();
+                        if (leadPartRef.current) leadPartRef.current.dispose();
+                    }
+                };
+            }, [audioStarted]);
+            
+            return (
+                <div className="canvas-container" onClick={handleCanvasClick}>
+                    <canvas ref={canvasRef} width={550} height={550} />
+                    <div className={`phi-symbol ${showHint ? '' : 'hidden'}`}>φ</div>
+                </div>
+            );
+        };
+        
+        ReactDOM.render(<Phi />, document.getElementById("root"));
+    </script>
+</body>
+</html>
